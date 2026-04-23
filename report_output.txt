@@ -1,0 +1,181 @@
+=== docker ps ===
+NAMES       IMAGE          NETWORKS
+webserver   nginx:alpine   net_dmz
+cliente     alpine:3.18    net_interna
+gateway     alpine:3.18    net_dmz,net_interna
+
+=== docker network inspect net_interna net_dmz ===
+[
+    {
+        "Name": "net_interna",
+        "Id": "895388b56520bd0838e087e284d689da8394a74b94fdc99005f7418fd1802119",
+        "Created": "2026-04-23T20:13:34.661217295-03:00",
+        "Scope": "local",
+        "Driver": "bridge",
+        "EnableIPv4": true,
+        "EnableIPv6": false,
+        "IPAM": {
+            "Driver": "default",
+            "Options": {},
+            "Config": [
+                {
+                    "Subnet": "172.20.0.0/24",
+                    "Gateway": "172.20.0.1"
+                }
+            ]
+        },
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigFrom": {
+            "Network": ""
+        },
+        "ConfigOnly": false,
+        "Containers": {
+            "209de42617ad03d79d26f63fc9552f91724ebeabbfddbde822ce0c188ed462fe": {
+                "Name": "gateway",
+                "EndpointID": "d4996027f091f3b645affb6c4dfba3555fba824d330a2ca074936e1a6df0cd2e",
+                "MacAddress": "e2:a4:d4:2d:c5:89",
+                "IPv4Address": "172.20.0.2/24",
+                "IPv6Address": ""
+            },
+            "6a09296797b3e8fd80bb1b5a48c9cc3b2e7539f2551d2e8041d0ce9226cf5e3f": {
+                "Name": "cliente",
+                "EndpointID": "2cf6e58ffcf445e986aaf30ebaced00d97516553d3bd383e4a6f02faec8abb64",
+                "MacAddress": "ea:97:6a:f8:df:7d",
+                "IPv4Address": "172.20.0.10/24",
+                "IPv6Address": ""
+            }
+        },
+        "Options": {},
+        "Labels": {}
+    },
+    {
+        "Name": "net_dmz",
+        "Id": "3a370d7c1c50717bb53263621749a733c920f92ab0f860ba8e26cfda5bc018e4",
+        "Created": "2026-04-23T20:13:34.826612849-03:00",
+        "Scope": "local",
+        "Driver": "bridge",
+        "EnableIPv4": true,
+        "EnableIPv6": false,
+        "IPAM": {
+            "Driver": "default",
+            "Options": {},
+            "Config": [
+                {
+                    "Subnet": "172.21.0.0/24",
+                    "Gateway": "172.21.0.1"
+                }
+            ]
+        },
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigFrom": {
+            "Network": ""
+        },
+        "ConfigOnly": false,
+        "Containers": {
+            "209de42617ad03d79d26f63fc9552f91724ebeabbfddbde822ce0c188ed462fe": {
+                "Name": "gateway",
+                "EndpointID": "3d3406a32c4734f5c4c227e2cc6007c744fb73cfae5a0aad2cc7b9fa2c744986",
+                "MacAddress": "22:da:61:c5:4d:03",
+                "IPv4Address": "172.21.0.2/24",
+                "IPv6Address": ""
+            },
+            "5cc147fbba8198dac77d57e88f622b8f42ef0b71c2fafe40576ada5d0f0fbbde": {
+                "Name": "webserver",
+                "EndpointID": "595816ec935c1e582b033c70ee962970a7fe5b609cbda74805229b11561f5d19",
+                "MacAddress": "da:09:f3:2a:47:6d",
+                "IPv4Address": "172.21.0.10/24",
+                "IPv6Address": ""
+            }
+        },
+        "Options": {},
+        "Labels": {}
+    }
+]
+
+=== gateway iptables nat ===
+-P PREROUTING ACCEPT
+-P INPUT ACCEPT
+-P OUTPUT ACCEPT
+-P POSTROUTING ACCEPT
+-A PREROUTING -i eth0 -p tcp -m tcp --dport 8080 -j DNAT --to-destination 172.21.0.10:80
+-A POSTROUTING -s 172.20.0.0/24 -o eth1 -j MASQUERADE
+
+=== gateway iptables filter ===
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-N LOG_DROP
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 23 -j LOG_DROP
+-A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A FORWARD -s 172.20.0.10/32 -d 172.21.0.10/32 -p tcp -m multiport --dports 80,443 -j ACCEPT
+-A FORWARD -s 172.21.0.0/24 -d 172.20.0.0/24 -j DROP
+-A FORWARD -d 172.21.0.10/32 -p tcp -m tcp --dport 80 -j ACCEPT
+-A LOG_DROP -j LOG --log-prefix "LOG_DROP: "
+-A LOG_DROP -j DROP
+
+=== test: cliente -> DMZ (http) ===
+<!DOCTYPE html>
+<html>
+<head>
+<title>Welcome to nginx!</title>
+<style>
+html { color-scheme: light dark; }
+body { width: 35em; margin: 0 auto;
+font-family: Tahoma, Verdana, Arial, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Welcome to nginx!</h1>
+<p>If you see this page, nginx is successfully installed and working.
+Further configuration is required for the web server, reverse proxy, 
+API gateway, load balancer, content cache, or other features.</p>
+
+<p>For online documentation and support please refer to
+<a href="https://nginx.org/">nginx.org</a>.<br/>
+To engage with the community please visit
+<a href="https://community.nginx.org/">community.nginx.org</a>.<br/>
+For enterprise grade support, professional services, additional 
+security features and capabilities please refer to
+<a href="https://f5.com/nginx">f5.com/nginx</a>.</p>
+
+<p><em>Thank you for using nginx.</em></p>
+</body>
+</html>
+
+=== test: cliente -> gateway:8080 (http) ===
+<!DOCTYPE html>
+<html>
+<head>
+<title>Welcome to nginx!</title>
+<style>
+html { color-scheme: light dark; }
+body { width: 35em; margin: 0 auto;
+font-family: Tahoma, Verdana, Arial, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Welcome to nginx!</h1>
+<p>If you see this page, nginx is successfully installed and working.
+Further configuration is required for the web server, reverse proxy, 
+API gateway, load balancer, content cache, or other features.</p>
+
+<p>For online documentation and support please refer to
+<a href="https://nginx.org/">nginx.org</a>.<br/>
+To engage with the community please visit
+<a href="https://community.nginx.org/">community.nginx.org</a>.<br/>
+For enterprise grade support, professional services, additional 
+security features and capabilities please refer to
+<a href="https://f5.com/nginx">f5.com/nginx</a>.</p>
+
+<p><em>Thank you for using nginx.</em></p>
+</body>
+</html>
+
+=== test: webserver -> cliente (ping) ===
+PING FAILED
