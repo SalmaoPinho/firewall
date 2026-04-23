@@ -10,10 +10,13 @@ WEB_NAME="webserver"
 
 # Subnets/IPs
 SUB_INT="172.20.0.0/24"
-GW_INT_IP="172.20.0.1"
+# keep the network gateway at .1 but assign the gateway container .2 to avoid conflict
+NET_GW_INT="172.20.0.1"
+GW_INT_IP="172.20.0.2"
 CLIENT_IP="172.20.0.10"
 SUB_DMZ="172.21.0.0/24"
-GW_DMZ_IP="172.21.0.1"
+NET_GW_DMZ="172.21.0.1"
+GW_DMZ_IP="172.21.0.2"
 WEB_IP="172.21.0.10"
 
 # Cleanup existing (ignore errors)
@@ -21,8 +24,8 @@ docker rm -f $CLIENT_NAME $GW_NAME $WEB_NAME 2>/dev/null || true
 docker network rm $NET_INT $NET_DMZ 2>/dev/null || true
 
 # Create networks
-docker network create --subnet=${SUB_INT} --gateway=${GW_INT_IP} ${NET_INT}
-docker network create --subnet=${SUB_DMZ} --gateway=${GW_DMZ_IP} ${NET_DMZ}
+docker network create --subnet=${SUB_INT} --gateway=${NET_GW_INT} ${NET_INT}
+docker network create --subnet=${SUB_DMZ} --gateway=${NET_GW_DMZ} ${NET_DMZ}
 
 # Run gateway attached first to net_interna (we'll connect net_dmz next)
 docker run -d --name ${GW_NAME} \
@@ -34,8 +37,8 @@ docker run -d --name ${GW_NAME} \
 docker network connect --ip ${GW_DMZ_IP} ${NET_DMZ} ${GW_NAME}
 
 # Run client and webserver
-docker run -d --name ${CLIENT_NAME} --network ${NET_INT} --ip ${CLIENT_IP} alpine:3.18 sleep infinity
-docker run -d --name ${WEB_NAME} --network ${NET_DMZ} --ip ${WEB_IP} nginx:alpine
+docker run -d --name ${CLIENT_NAME} --cap-add=NET_ADMIN --network ${NET_INT} --ip ${CLIENT_IP} alpine:3.18 sleep infinity
+docker run -d --name ${WEB_NAME} --cap-add=NET_ADMIN --network ${NET_DMZ} --ip ${WEB_IP} nginx:alpine
 
 # Install tools
 docker exec ${GW_NAME} sh -c "apk update && apk add --no-cache iptables iproute2 conntrack-tools"
